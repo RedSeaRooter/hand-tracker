@@ -51,6 +51,8 @@ print("Membuka Kamera... Tekan tombol 'q' di keyboard untuk keluar.")
 filters = ["MONO", "DUAL-TONE", "PIXELATE", "INVERT", "SEPIA", "BLUR", "THERMAL", "SKETCH", "GLITCH", "NEON", "GALAXY"]
 current_filter = 0
 gesture_triggered = False
+countdown_end = None
+pinch_triggered = False
 
 def apply_filter(roi, filter_name, x=0, y=0, mask_person=None, frame_galaxy=None):
     if filter_name == "MONO":
@@ -160,6 +162,14 @@ while True:
             index = hand_lms[8]
             tx, ty = int(thumb.x * w), int(thumb.y * h)
             ix, iy = int(index.x * w), int(index.y * h)
+            # Thumb-index pinch starts a 3-second photo countdown.
+            pinch_distance = math.hypot(tx - ix, ty - iy)
+            if pinch_distance < 35 and not pinch_triggered and countdown_end is None:
+                countdown_end = time.time() + 3
+                pinch_triggered = True
+            elif pinch_distance >= 35:
+                pinch_triggered = False
+
                 
             # Gestur ganti filter cadangan (Jempol & Kelingking)
             pinky = hand_lms[20]
@@ -225,9 +235,26 @@ while True:
     cv2.putText(img, "Ganti Filter: Jempol & Kelingking", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     cv2.putText(img, f"Filter Aktif: {filters[current_filter]}", (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
 
+    # Countdown overlay and automatic full-frame photo capture.
+    if countdown_end is not None:
+        remaining = countdown_end - time.time()
+        if remaining > 0:
+            number = str(int(remaining) + 1)
+            cv2.putText(img, number, (w // 2 - 45, h // 2),
+                        cv2.FONT_HERSHEY_SIMPLEX, 4,
+                        (0, 255, 255), 8, cv2.LINE_AA)
+        else:
+            filename = time.strftime("RETROLENS_%Y%m%d_%H%M%S.jpg")
+            cv2.imwrite(filename, img)
+            print(f"Photo saved: {filename}")
+            countdown_end = None
+
     cv2.imshow('RETROLENS Pake Python', img)
     
     key = cv2.waitKey(1) & 0xFF
+    if key == ord('s') and countdown_end is None:
+        countdown_end = time.time() + 3
+
     if key == ord('q'):
         break
 
